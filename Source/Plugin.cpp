@@ -14,6 +14,7 @@ using State = juce::AudioProcessorValueTreeState;
 using String = juce::String;
 constexpr auto stateId = "OrbitRoomsState";
 constexpr auto programKey = "factoryProgram";
+constexpr auto motionRevisionKey = "motionRevision";
 
 template <std::size_t N>
 juce::StringArray names(const std::array<const char*, N>& source)
@@ -169,6 +170,7 @@ public:
     {
         auto snapshot = state.copyState();
         snapshot.setProperty(programKey, getCurrentProgram(), nullptr);
+        snapshot.setProperty(motionRevisionKey, 1, nullptr);
         if (const auto xml = snapshot.createXml())
             copyXmlToBinary(*xml, bytes);
     }
@@ -190,6 +192,15 @@ public:
             parameter.setProperty("id", definition.id, nullptr);
             parameter.setProperty("value", definition.initial, nullptr);
             snapshot.appendChild(parameter, nullptr);
+        }
+        // Extra curves ignored Still before 1.0. Keep those saved effects moving.
+        if (! snapshot.hasProperty(motionRevisionKey))
+        {
+            const auto mode = snapshot.getChildWithProperty("id", parameters[placement].id);
+            auto path = snapshot.getChildWithProperty("id", parameters[motion].id);
+            if (path.isValid() && static_cast<int>(mode.getProperty("value")) == extraCurvePlacement &&
+                static_cast<int>(path.getProperty("value")) == stillMotion)
+                path.setProperty("value", circularMotion, nullptr);
         }
         state.replaceState(snapshot);
         selected.store(juce::jlimit(0, getNumPrograms() - 1, index));

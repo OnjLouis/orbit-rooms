@@ -228,10 +228,11 @@ private:
         const auto amount = controls[depth] * .0094f;
         const auto wetDistance = controls[doppler] * .01f;
         const auto placementMode = static_cast<int>(std::lround(targets[placement]));
+        const auto motionPath = static_cast<int>(std::lround(targets[motion]));
         float x = 0;
         float away = 0;
         targetRear = targetHeight = 0;
-        if (placementMode == 1)
+        if (placementMode == fixedPlacement)
         {
             const auto direction = controls[azimuth] * static_cast<float>(twoPi / 360);
             const auto vertical = controls[elevation] * static_cast<float>(twoPi / 360);
@@ -242,7 +243,12 @@ private:
             targetPitchDelay = 0;
             return;
         }
-        if (placementMode == 2)
+        if (motionPath == stillMotion)
+        {
+            targetPan = targetProximity = targetPitchDelay = 0;
+            return;
+        }
+        if (placementMode == extraCurvePlacement)
         {
             switch (static_cast<int>(std::lround(targets[extraCurve])))
             {
@@ -268,7 +274,7 @@ private:
             targetPitchDelay = targetProximity * wetDistance * static_cast<float>(.019 * rate);
             return;
         }
-        switch (static_cast<int>(std::lround(targets[motion])))
+        switch (motionPath)
         {
             case 1: x = std::sin(angle); away = .5f - .5f * std::cos(angle); break;
             case 2:

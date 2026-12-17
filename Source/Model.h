@@ -14,6 +14,10 @@ enum Control : std::size_t
 };
 
 inline constexpr std::size_t legacyControlCount = placement;
+inline constexpr int stillMotion = 0;
+inline constexpr int circularMotion = 1;
+inline constexpr int fixedPlacement = 1;
+inline constexpr int extraCurvePlacement = 2;
 struct Parameter
 {
     const char* id;
@@ -25,7 +29,7 @@ struct Parameter
 };
 
 inline constexpr std::array<Parameter, controlCount> parameters {{
-    {"motion", "Motion", 0, 5, 1, 1, "", 0, "Select a path. Still stops the path. Circular travels around you. Fly-by passes across the front. Zigzag moves between the sides. Meander drifts slowly. Random follows a repeating series of smoothly joined positions."},
+    {"motion", "Motion", 0, 5, 1, 1, "", 0, "Still stops all movement and centres the moving source. Every other choice enables movement. With Placement set to Extra curve, the Extra curve control picks the path. Fixed placement keeps its chosen position."},
     {"speed", "Speed", 0.03f, 2.0f, 0.01f, 0.29f, "Hz", 2, "How many times per second the movement cycles. At 0.25 Hz an orbit takes four seconds. Random picks another position each cycle."},
     {"depth", "Motion depth", 0, 100, 1, 90, "%", 0, "Controls how far the movement travels from the centre. At zero it stays in the centre."},
     {"doppler", "Doppler", 0, 100, 1, 0, "%", 0, "Adds pitch rise as the source approaches and pitch fall as it moves away. Fly-by and Zigzag vary the distance most clearly."},
@@ -41,7 +45,7 @@ inline constexpr std::array<Parameter, controlCount> parameters {{
     {"tail", "Reverb tail", 0, 150, 1, 100, "%", 0, "Sets the level of the diffuse tail relative to the selected room's starting level."},
     {"damping", "High damping", 0, 100, 1, 20, "%", 0, "Adds more high-frequency absorption to the room. Most noticeable on cymbals, bright keyboards and spoken consonants."},
     {"distance", "Distance effect", 0, 100, 1, 45, "%", 0, "Controls how much the moving sound changes in brightness and level as it moves farther away, independently of Doppler pitch."},
-    {"placement", "Placement", 0, 2, 1, 0, "", 0, "Motion follows the original Motion control. Fixed uses Azimuth, Source distance and Elevation. Extra curve uses the selected new trajectory with Speed, Motion depth and Doppler."},
+    {"placement", "Placement", 0, 2, 1, 0, "", 0, "Motion follows the original Motion control. Fixed uses Azimuth, Source distance and Elevation. Extra curve uses the selected trajectory when Motion is set to anything other than Still."},
     {"azimuth", "Azimuth", -180, 180, 1, 0, "degrees", 0, "Fixed horizontal direction. Zero is directly ahead. Minus 90 is left, plus 90 is right, and either 180 position is behind you. Headphones add directional timing and shadow."},
     {"source_distance", "Source distance", 0, 100, 1, 0, "%", 0, "Fixed distance, from close at zero to far at 100 percent. Distance effect on the Room page sets how strongly this changes the direct sound."},
     {"elevation", "Elevation", -60, 60, 1, 0, "degrees", 0, "Fixed vertical angle. Positive is above and negative is below. Headphone mode adds subtle tonal cues. Stereo speakers have limited vertical localisation."},
@@ -91,7 +95,7 @@ constexpr Preset preset(const char* name, int path, float rate, int space, float
 constexpr Preset fixedPreset(const char* name, float bearing, float range, float height, int space = 0)
 {
     auto result = preset(name, 0, .29f, space, 55, 0, 0, 1, 100, 60, 0);
-    result.values[placement] = 1;
+    result.values[placement] = fixedPlacement;
     result.values[azimuth] = bearing;
     result.values[sourceDistance] = range;
     result.values[elevation] = height;
@@ -101,8 +105,9 @@ constexpr Preset fixedPreset(const char* name, float bearing, float range, float
 
 constexpr Preset curvePreset(const char* name, int curve, float rate, int space, float blend)
 {
-    auto result = preset(name, 0, rate, space, 49, 25, 95, 1, blend, 60, -1);
-    result.values[placement] = 2;
+    auto result = preset(name, stillMotion, rate, space, 49, 25, 95, 1, blend, 60, -1);
+    result.values[motion] = circularMotion;
+    result.values[placement] = extraCurvePlacement;
     result.values[extraCurve] = static_cast<float>(curve);
     return result;
 }

@@ -119,6 +119,25 @@ int main()
         check(difference(eight, pendulum) > 400 && difference(pendulum, breathing) > 400 &&
               difference(eight, breathing) > 400, "Three distinct additional curves");
 
+        for (int curve = 0; curve < 3; ++curve)
+        {
+            Engine stopped;
+            stopped.prepare(sampleRate);
+            patch = presets[22 + curve].values;
+            patch[room] = 0;
+            stopped.set(patch);
+            for (int i = 0; i < sampleRate; ++i)
+                stopped.process(.18f, .18f);
+            patch[motion] = 0;
+            stopped.set(patch);
+            for (int i = 0; i < sampleRate; ++i)
+            {
+                const auto frame = stopped.process(.18f, .18f);
+                if (i >= sampleRate / 4)
+                    check(std::abs(frame.left - frame.right) < .00002f, "Still leaves an extra curve moving");
+            }
+        }
+
         Engine desktop, portable;
         Engine::MoveStorage storage;
         desktop.prepare(44100);

@@ -233,6 +233,7 @@ void restore(Slot& slot, Text data) noexcept
 {
     auto next = defaults();
     auto program = 0;
+    bool hasMotionRevision = false;
     const auto whitespace = [&] {
         const auto first = data.find_first_not_of(" \n\r\t");
         data.remove_prefix(first == Text::npos ? data.size() : first);
@@ -253,7 +254,7 @@ void restore(Slot& slot, Text data) noexcept
     };
 
     if (!expect('{')) return;
-    for (std::size_t fields = 0; fields <= controlCount; ++fields)
+    for (std::size_t fields = 0; fields <= controlCount + 1; ++fields)
     {
         Text key, value;
         if (!string(key) || !expect(':') || !string(value)) return;
@@ -263,12 +264,19 @@ void restore(Slot& slot, Text data) noexcept
             if (!parseNumber(value, index) || index < 0 || index >= presets.size()) return;
             program = static_cast<int>(index);
         }
+        else if (key == "motion_revision")
+        {
+            if (value != "1") return;
+            hasMotionRevision = true;
+        }
         else if (!assign(next, key, value)) return;
         if (expect('}'))
         {
             whitespace();
             if (data.empty())
             {
+                if (!hasMotionRevision && next[placement] == extraCurvePlacement && next[motion] == stillMotion)
+                    next[motion] = circularMotion;
                 slot.values = next;
                 slot.program = program;
             }
@@ -348,7 +356,7 @@ int get(void* instance, const char* id, char* target, int bytes) noexcept
     {
         result.put("{\"preset\":\"");
         result.integer(slot.program);
-        result.put("\"");
+        result.put("\",\"motion_revision\":\"1\"");
         for (std::size_t i = 0; i < parameters.size(); ++i)
         {
             result.put(",");

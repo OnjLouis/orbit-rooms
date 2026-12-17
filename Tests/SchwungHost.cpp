@@ -76,6 +76,16 @@ int main(int argc, char** argv)
         check(api->get_param(leftSlot, "placement", text, sizeof(text)) > 0 && std::atoi(text) == 2, "Extra placement");
         const auto moved = run(*api, leftSlot);
         check(moved[0] > 1e8 && moved[1] > 1e8, "Motion produces stereo audio");
+        api->set_param(leftSlot, "state", R"({"placement":"2","motion":"0","extra_curve":"1"})");
+        check(api->get_param(leftSlot, "motion", text, sizeof(text)) > 0 && std::atoi(text) == 1,
+              "Older extra curve keeps moving on recall");
+        api->set_param(leftSlot, "motion", "Still");
+        check(api->get_param(leftSlot, "state", text, sizeof(text)) > 0, "Save stopped extra curve");
+        const std::string stopped = text;
+        api->set_param(leftSlot, "motion", "Circular");
+        api->set_param(leftSlot, "state", stopped.c_str());
+        check(api->get_param(leftSlot, "motion", text, sizeof(text)) > 0 && std::atoi(text) == 0,
+              "Saved Still setting survives recall");
         api->destroy_instance(leftSlot);
         auto* recycled = api->create_instance(nullptr, nullptr);
         check(recycled == leftSlot, "Pool slot recycled");

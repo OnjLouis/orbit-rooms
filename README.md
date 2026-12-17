@@ -12,6 +12,8 @@ Choose **Fixed** on the Placement page to hold a direction and distance. An azim
 
 Choose **Motion** to use the original path selector. Choose **Extra curve** for Figure Eight, Pendulum or Breathing Orbit, with Speed and Motion depth still available on the Motion page. Headphones add interaural delay and head shadow. Speakers use level panning. Stereo Width adjusts the stereo spread already present in the audio input.
 
+Choose **Still** on the Motion page to centre the source and stop any moving path, including the extra curves. Moving off Still resumes the selected extra curve. Fixed placement stays at the chosen position. An enabled room still adds stereo reflections.
+
 In the desktop editor, Tab and Shift+Tab navigate. The arrow keys adjust values. On a slider, Enter opens direct entry, Enter confirms, and Escape cancels. F1 opens help for the focused control. Escape exits help and restores focus.
 
 ## Install
