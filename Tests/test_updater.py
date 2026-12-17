@@ -1,0 +1,93 @@
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+
+
+path = Path(__file__).resolve().parents[1] / "Update" / "orbit_rooms_update.py"
+spec = importlib.util.spec_from_file_location("orbit_rooms_update", path)
+updater = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(updater)
+
+
+class UpdateTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+
+    def test_extracts_only_the_selected_plugin(self):
+        with ZipFile(self.root / "download.zip", "w") as archive:
+            archive.writestr("Plug-ins/Orbit Rooms.vst3/Contents/engine", b"new")
+            archive.writestr("Plug-ins/Orbit Rooms.clap", b"other")
+            archive.writestr("NKS/User preset", b"unmanaged")
+        stage = self.root / "stage"
+        stage.mkdir()
+        updater.unpack(self.root / "download.zip", stage, {"Orbit Rooms.vst3"})
+        self.assertEqual((stage / "Orbit Rooms.vst3/Contents/engine").read_bytes(), b"new")
+        self.assertEqual([item.name for item in stage.iterdir()], ["Orbit Rooms.vst3"])
+
+    def test_rejects_traversal_and_case_alias(self):
+        for entries in [
+            ("Contents/../../outside",),
+            ("Contents/A", "Contents/a"),
+            ("Contents/f:stream",),
+        ]:
+            with self.subTest(entries=entries):
+                with ZipFile(self.root / "download.zip", "w") as archive:
+                    for entry in entries:
+                        archive.writestr("Plug-ins/Orbit Rooms.vst3/" + entry, b"file")
+                with self.assertRaises(ValueError):
+                    updater.unpack(self.root / "download.zip", self.root, {"Orbit Rooms.vst3"})
+
+    def test_failed_second_replacement_restores_both_formats(self):
+        targets = []
+        stage = self.root / "stage"
+        stage.mkdir()
+        for name in ("Orbit Rooms.dll", "Orbit Rooms.clap"):
+            target = self.root / name
+            target.write_bytes(b"old")
+            (stage / name).write_bytes(b"new")
+            targets.append(target)
+        rename = Path.rename
+
+        def fail_second_new(source, destination):
+            if source.name == "incoming" and destination == targets[1]:
+                raise PermissionError("fixture lock")
+            return rename(source, destination)
+
+        with patch.object(Path, "rename", fail_second_new):
+            with self.assertRaises(PermissionError):
+                updater.replace_plugins(stage, targets)
+        self.assertEqual([path.read_bytes() for path in targets], [b"old", b"old"])
+        self.assertEqual(sorted(self.root.iterdir()), sorted([stage, *targets]))
+
+    def test_success_retains_original_and_leaves_other_files_alone(self):
+        stage = self.root / "stage"
+        stage.mkdir()
+        target = self.root / "Orbit Rooms.dll"
+        target.write_bytes(b"old")
+        (stage / target.name).write_bytes(b"new")
+        other = self.root / "Other.dll"
+        other.write_bytes(b"other")
+        with patch("builtins.print"):
+            updater.replace_plugins(stage, [target])
+        self.assertEqual(target.read_bytes(), b"new")
+        self.assertEqual(other.read_bytes(), b"other")
+        backup = next(self.root.glob(".orbit-rooms-*/previous.zip"))
+        with ZipFile(backup) as archive:
+            self.assertEqual(archive.read(target.name), b"old")
+        self.assertEqual(list(self.root.glob(".orbit-rooms-*/previous")), [])
+
+    def test_rejects_missing_signature_and_stale_release(self):
+        with self.assertRaises(ValueError):
+            updater.verify_signature(self.root / "manifest", self.root / "signature")
+        for tag in ["v0.2.1", "v1.0.0-beta", "v1.0.0/../../"]:
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                updater.version(tag)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,9 @@
+/build/
+/out/
+__pycache__/
+*.vstpreset
+*.nksfx
+*.log
+/CURRENT.md
+/Signing-Inventory.json
+/Nks/

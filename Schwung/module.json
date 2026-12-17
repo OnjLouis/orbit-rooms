@@ -1,0 +1,16 @@
+{
+  "id": "orbit-rooms",
+  "name": "Orbit Rooms",
+  "abbrev": "ORBT",
+  "version": "1.0.0",
+  "api_version": 2,
+  "description": "Fixed spatial positioning, stereo motion, Doppler and room effects",
+  "author": "OnjMusic",
+  "dsp": "orbit-rooms.so",
+  "component_type": "audio_fx",
+  "capabilities": {
+    "chainable": true,
+    "audio_out": true,
+    "requires_continuous_processing": true
+  }
+}
