@@ -1,12 +1,14 @@
 # Orbit Rooms
 
-Orbit Rooms is an OnjMusic stereo effect inspired by the Nokia N86 3D ringing tones. Place it after an instrument or other audio source. In Komplete Kontrol, choose it from User Effects. There are 25 factory presets and 21 controls across three NKS pages.
+Orbit Rooms is an OnjMusic stereo effect inspired by the Nokia N86 3D ringing tones. Place it after an instrument or other audio source. In Komplete Kontrol, choose it from User Effects. There are 25 factory presets and 24 controls across three NKS pages.
 
 ## Controls
 
 1. Motion. Motion, Speed, Motion depth, Doppler, Listening mode, Stereo width, Effect mix and Output gain.
 2. Room. Room, Room mix, Room size, Decay scale, Early reflections, Reverb tail, High damping and Distance effect.
-3. Placement. Placement, Azimuth, Source distance, Elevation and Extra curve.
+3. Placement. Placement, Azimuth, Source distance, Elevation, Extra curve, Timing, Cycle length and Manual BPM.
+
+To spin in time, start with **Circular**. On page three set knob 6, **Timing**, to Host. Knob 7 sets quarter-note beats per cycle. Four beats gives one revolution per bar in 4/4. Try three beats in 3/4 or half a beat for eighth-note motion. Host follows tempo and aligns to the play position when supplied. With playback stopped or position unavailable, the motion continues at the current tempo. For an independent clock select Manual and enter a tempo from 20 to 400 BPM with knob 8. That tempo also supplies the fallback if Host has no tempo. All 25 presets and earlier projects start in Hz mode with their original Speed settings.
 
 Choose **Fixed** on the Placement page to hold a direction and distance. An azimuth of zero is in front, minus 90 degrees is left, plus 90 is right, and either 180-degree value is behind. The Elevation control adds headphone tonal cues above or below the listener. The room's Distance effect controls the strength of distance attenuation.
 
@@ -37,10 +39,11 @@ Add Orbit Rooms to a track’s Audio FX or to its Master FX. To process a native
 
 ## Update
 
-Keep the **Update** folder together somewhere writable. It needs Python 3.9 or newer. The Windows launcher uses the Python launcher (py.exe). The Mac and Linux launcher also uses the system OpenSSL command. The updater checks Orbit Rooms’ release signature and the archive SHA-256 before changing any plug-in files.
+Keep the **Update** folder together somewhere writable. It needs Python 3.9 or newer. For a custom Windows VST2 folder you can keep the Update folder next to the DLL. The Windows launcher uses the Python launcher (py.exe). The Mac and Linux launcher also uses the system OpenSSL command. The updater checks Orbit Rooms’ release signature and the archive SHA-256 before changing any plug-in files.
 
 - **Windows.** Double-click **Update Orbit Rooms.cmd**, or pass **--check** to verify what is available.
-- **Mac and Linux.** In the Update folder, run the command below. Add **--check** to verify what is available.
+- **Mac.** Open **Update Orbit Rooms.command** in Finder.
+- **Mac and Linux terminals.** In the Update folder, run the command below. Add **--check** to verify what is available.
 
 ```sh
 sh Update-Orbit-Rooms.sh

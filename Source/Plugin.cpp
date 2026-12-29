@@ -31,6 +31,8 @@ juce::StringArray choiceNames(std::size_t index)
     if (index == listening) return names(listeningNames);
     if (index == room) return names(roomNames);
     if (index == placement) return names(placementNames);
+    if (index == timing) return names(timingNames);
+    if (index == cycle) return names(cycleNames);
     if (index == extraCurve) return names(extraCurveNames);
     return {};
 }
@@ -49,7 +51,7 @@ State::ParameterLayout makeParameters()
     for (std::size_t i = 0; i < parameters.size(); ++i)
     {
         const auto& def = parameters[i];
-        const juce::ParameterID id { def.id, i < legacyControlCount ? 1 : 2 };
+        const juce::ParameterID id { def.id, i < legacyControlCount ? 1 : i < timing ? 2 : 3 };
         const auto choices = choiceNames(i);
         if (! choices.isEmpty())
         {
@@ -125,6 +127,14 @@ public:
         for (std::size_t i = 0; i < values.size(); ++i)
             values[i] = raw[i]->load(std::memory_order_relaxed);
         engine.set(values);
+        if (std::lround(values[timing]) == hostMode)
+            if (auto* head = getPlayHead())
+                if (const auto clock = head->getPosition())
+                {
+                    const auto missing = std::numeric_limits<double>::quiet_NaN();
+                    engine.setTransport(clock->getBpm().orFallback(0.0),
+                                        clock->getIsPlaying() ? clock->getPpqPosition().orFallback(missing) : missing);
+                }
         auto* left = buffer.getWritePointer(0);
         auto* right = getTotalNumOutputChannels() == 2 ? buffer.getWritePointer(1) : nullptr;
         const bool stereoInput = getTotalNumInputChannels() == 2;
@@ -230,7 +240,7 @@ public:
         preset.setExplicitFocusOrder(1);
         addAndMakeVisible(preset);
 
-        context(page, "Control page", "Choose Motion, Room or Placement. The controls match the corresponding page on a Kontrol keyboard.");
+        context(page, "Control page", "Choose Motion, Room or Placement. Placement also contains timing controls. The controls match the corresponding page on a Kontrol keyboard.");
         page.addItem("Motion", 1);
         page.addItem("Room", 2);
         page.addItem("Placement", 3);

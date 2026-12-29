@@ -81,6 +81,34 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual(archive.read(target.name), b"old")
         self.assertEqual(list(self.root.glob(".orbit-rooms-*/previous")), [])
 
+    def test_desktop_release(self):
+        release = {"tag_name": "v1.1.0", "assets": [{"name": updater.MANIFEST}]}
+        self.assertEqual(updater.desktop_release([{"tag_name": "schwung-v3.0.0"}, release,
+            dict(release, tag_name="v2.0.0", prerelease=True), dict(release, tag_name="v4.0.0", draft=True)]), "v1.1.0")
+
+    def test_wrong_destination_and_unexpected_files(self):
+        other = self.root / "Other.dll"
+        other.write_bytes(b"old")
+        with self.assertRaises(ValueError):
+            updater.replace_plugins(self.root, [other])
+        new = self.root / "new"
+        new.mkdir()
+        pending = self.root / "pending"
+        pending.mkdir()
+        (pending / "unknown").write_text("keep")
+        with self.assertRaises(ValueError):
+            updater.clear_copy(pending, new)
+        self.assertEqual((pending / "unknown").read_text(), "keep")
+
+    def test_link_is_refused(self):
+        link = self.root / "link"
+        try:
+            link.symlink_to(self.root, target_is_directory=True)
+        except OSError:
+            self.skipTest("Link creation unavailable")
+        with self.assertRaises(ValueError):
+            updater.plain_path(link / "Orbit Rooms.dll")
+
     def test_rejects_missing_signature_and_stale_release(self):
         with self.assertRaises(ValueError):
             updater.verify_signature(self.root / "manifest", self.root / "signature")

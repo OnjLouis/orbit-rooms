@@ -5,6 +5,7 @@
     {"title": "Motion", "lines": ["In Placement, select Motion for the original paths.", "Set path, speed, depth and Doppler on the Motion page."]},
     {"title": "Fixed position", "lines": ["In Placement, choose Fixed.", "Angle minus is left and plus is right.", "Range sets distance and Elev sets height.", "Headphones give the strongest directional cues."]},
     {"title": "New curves", "lines": ["Choose Extra curve in Placement.", "Pick Figure Eight, Pendulum or Breathing Orbit.", "Speed and Depth work from the Motion page.", "Choose Still on the Motion page to stop any moving path."]},
+    {"title": "Timing", "lines": ["On Placement, Timing selects Hz, Host or Manual.", "Host follows Move tempo and beat position when supplied.", "Cycle sets quarter-note beats per spin. Four beats is a bar in 4/4.", "BPM is the manual tempo and fallback. Speed only applies in Hz mode."]},
     {"title": "Room", "lines": ["Choose the room and its level.", "Dist sets the strength of level and tone changes with distance."]},
     {"title": "Presets", "lines": ["Open Factory presets for all 25 effects.", "Close Left and Cave Pendulum are good starting points."]}
   ]

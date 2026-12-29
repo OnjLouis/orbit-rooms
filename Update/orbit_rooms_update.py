@@ -22,7 +22,7 @@ REPO = "OnjLouis/orbit-rooms"
 FOLDER = Path(__file__).resolve().parent
 MANIFEST = "orbit-rooms-update.json"
 SIGNATURE = "orbit-rooms-update.sig"
-MINIMUM = (1, 0, 0)
+MINIMUM = (1, 1, 0)
 MAX_ARCHIVE = 128 * 1024 * 1024
 PLUGIN = "Orbit Rooms"
 
@@ -136,7 +136,7 @@ def family_and_locations():
         return "windows-x64", {
             suffixes["vst3"]: [common / "VST3"],
             suffixes["clap"]: [common / "CLAP"],
-            suffixes["dll"]: [programs / "VstPlugins", programs / "Steinberg/VstPlugins"],
+            suffixes["dll"]: [FOLDER.parent, programs / "VstPlugins", programs / "Steinberg/VstPlugins"],
         }
     if sys.platform == "darwin" and cpu == "arm64":
         roots = [Path("/Library/Audio/Plug-Ins"), home / "Library/Audio/Plug-Ins"]
@@ -248,8 +248,31 @@ def archive_previous(target, archive):
             raise ValueError("The rollback archive did not pass its integrity check.")
 
 
+def clear_copy(path, reference):
+    # A third party may have added files while the update was running.
+    plain_path(path)
+    if not files_match(path, reference):
+        raise ValueError(f"Leaving changed files at {path}")
+    if path.is_file():
+        path.unlink()
+        return
+    for item in sorted(reference.rglob("*"), key=lambda p: len(p.parts), reverse=True):
+        copy = path / item.relative_to(reference)
+        plain_path(copy)
+        if item.is_dir():
+            copy.rmdir()
+        else:
+            copy.unlink()
+    path.rmdir()
+
+
 def replace_plugins(stage, targets):
     transactions = []
+    for target in targets:
+        plain_path(target)
+        if not target.is_absolute() or target.name not in {PLUGIN + ext for ext in (".dll", ".vst3", ".clap", ".component")}:
+            raise ValueError("Unexpected plug-in destination")
+        plain_path(stage / target.name)
     with contextlib.ExitStack() as locks:
         for parent in sorted({target.parent for target in targets}):
             lock = parent / ".orbit-rooms-update.lock"
@@ -288,22 +311,50 @@ def replace_plugins(stage, targets):
                                 raise ValueError(f"An unexpected file appeared at {target}")
                             target.rename(pending)
                         previous.rename(target)
-                    shutil.rmtree(transaction)
+                    if pending.exists():
+                        clear_copy(pending, stage / target.name)
+                    (transaction / "previous.zip").unlink(missing_ok=True)
+                    transaction.rmdir()
                 except (OSError, ValueError) as error:
                     print(f"Automatic recovery needs attention: {error}. Original: {previous}", file=sys.stderr)
             raise
         for target, transaction in transactions:
             previous = transaction / "previous"
             try:
-                if previous.is_dir():
-                    shutil.rmtree(previous)
-                else:
-                    previous.unlink()
-            except OSError as error:
+                plain_path(previous)
+                with ZipFile(transaction / "previous.zip") as baseline:
+                    for entry in sorted(baseline.infolist(), key=lambda e: len(Path(e.filename).parts), reverse=True):
+                        item = previous.joinpath(*Path(entry.filename).parts[1:])
+                        plain_path(item)
+                        if entry.is_dir():
+                            item.rmdir()
+                        elif item.is_file() and item.read_bytes() == baseline.read(entry):
+                            item.unlink()
+                        else:
+                            raise ValueError("The original changed during installation")
+            except (OSError, ValueError, BadZipFile) as error:
                 print(f"Updated, but the original could not be cleared from {previous}: {error}",
                       file=sys.stderr)
             print(f"Updated: {target}")
             print(f"Rollback archive: {transaction / 'previous.zip'}")
+
+
+def desktop_release(releases):
+    candidates = []
+    for release in releases:
+        tag = release.get("tag_name", "")
+        if release.get("draft") or release.get("prerelease") or not re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+", tag):
+            continue
+        try:
+            number = version(tag)
+        except ValueError:
+            continue
+        names = {item.get("name") for item in release.get("assets", [])}
+        if MANIFEST in names or any(str(name).startswith("Orbit-Rooms-") and str(name).endswith(".zip") for name in names):
+            candidates.append((number, tag))
+    if not candidates:
+        raise ValueError("No compatible stable desktop release was found.")
+    return max(candidates)[1]
 
 
 def main():
@@ -316,9 +367,8 @@ def main():
     args = parser.parse_args()
     try:
         family, locations = family_and_locations()
-        release = json.loads(download(f"https://api.github.com/repos/{REPO}/releases/latest", 1024 * 1024))
-        tag = release["tag_name"]
-        version(tag)
+        releases = json.loads(download(f"https://api.github.com/repos/{REPO}/releases?per_page=30", 4 * 1024 * 1024))
+        tag = desktop_release(releases)
         with tempfile.TemporaryDirectory(prefix="orbit-rooms-update-") as scratch:
             work = Path(scratch)
             url, digest, length = asset_for(tag, family, work)
@@ -342,7 +392,7 @@ def main():
             stage.mkdir()
             unpack(package, stage, {target.name for target in targets})
             replace_plugins(stage, targets)
-    except (OSError, KeyError, TypeError, ValueError, BadZipFile, subprocess.SubprocessError) as error:
+    except (OSError, KeyError, TypeError, ValueError, AttributeError, BadZipFile, subprocess.SubprocessError) as error:
         print(f"Orbit Rooms update stopped: {error}", file=sys.stderr)
         return 1
     except (EOFError, KeyboardInterrupt):

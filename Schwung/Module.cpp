@@ -2,6 +2,7 @@
 #include "Engine.h"
 
 #include <atomic>
+#include <limits>
 #include <charconv>
 #include <cstring>
 #include <string_view>
@@ -9,6 +10,7 @@
 namespace
 {
 using namespace orbit;
+const host_api_v1_t* clockHost = nullptr;
 using Text = std::string_view;
 static_assert(MOVE_SAMPLE_RATE == 44100, "Check delay storage before changing the Move sample rate");
 
@@ -75,6 +77,8 @@ Options options(std::size_t index) noexcept
         case listening: return {listeningNames.data(), listeningNames.size()};
         case room: return {roomNames.data(), roomNames.size()};
         case placement: return {placementNames.data(), placementNames.size()};
+        case timing: return {timingNames.data(), timingNames.size()};
+        case cycle: return {cycleNames.data(), cycleNames.size()};
         case extraCurve: return {extraCurveNames.data(), extraCurveNames.size()};
         default: return {};
     }
@@ -83,7 +87,7 @@ Options options(std::size_t index) noexcept
 inline constexpr std::array<const char*, controlCount> shortNames {{
     "Path", "Speed", "Depth", "Doppl", "Mode", "Width", "Mix", "Level",
     "Room", "Verb", "Size", "Decay", "Early", "Tail", "Damp", "Dist",
-    "Place", "Angle", "Range", "Elev", "Curve"
+    "Place", "Angle", "Range", "Elev", "Curve", "Timing", "Cycle", "BPM"
 }};
 
 struct Metadata
@@ -385,6 +389,12 @@ void process(void* instance, int16_t* audio, int frames) noexcept
     if (instance == nullptr || audio == nullptr || frames <= 0) return;
     auto& slot = *static_cast<Slot*>(instance);
     slot.engine.set(slot.values);
+    if (clockHost != nullptr && slot.values[timing] == hostMode)
+    {
+        const auto bpm = clockHost->get_bpm ? clockHost->get_bpm() : 0.f;
+        const auto beat = clockHost->get_beat_position ? clockHost->get_beat_position() : -1.;
+        slot.engine.setTransport(bpm, beat >= 0 ? beat : std::numeric_limits<double>::quiet_NaN());
+    }
     constexpr auto scale = 32768.f;
     for (int i = 0; i < frames; ++i)
     {
@@ -398,7 +408,8 @@ audio_fx_api_v2_t api {AUDIO_FX_API_VERSION_2, create, destroy, process, set, ge
 } // namespace
 
 extern "C" __attribute__((visibility("default"))) audio_fx_api_v2_t*
-move_audio_fx_init_v2(const host_api_v1_t*) noexcept
+move_audio_fx_init_v2(const host_api_v1_t* host) noexcept
 {
+    clockHost = host;
     return &api;
 }

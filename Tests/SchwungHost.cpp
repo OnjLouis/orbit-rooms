@@ -48,6 +48,8 @@ int main(int argc, char** argv)
         auto init = reinterpret_cast<audio_fx_init_v2_fn>(dlsym(module, AUDIO_FX_INIT_V2_SYMBOL));
         check(init != nullptr, "Missing Schwung entry point");
         host_api_v1_t host {};
+        host.get_bpm = [] { return 120.f; };
+        host.get_beat_position = [] { return 1.; };
         const auto* api = init(&host);
         check(api != nullptr && api->api_version == 2, "Wrong host ABI");
         auto* leftSlot = api->create_instance(nullptr, nullptr);
@@ -59,6 +61,16 @@ int main(int argc, char** argv)
         std::printf("Knobs %s\n", text);
         check(api->get_param(leftSlot, "ui_hierarchy", text, sizeof(text)) > 0, "Missing hierarchy");
         std::printf("Pages %s\n", text);
+        auto* syncSlot = api->create_instance(nullptr, nullptr);
+        check(syncSlot != nullptr, "Sync instance");
+        api->set_param(syncSlot, "timing", "Host");
+        api->set_param(syncSlot, "cycle", "4 beats");
+        const auto locked = run(*api, syncSlot);
+        check(locked[1] > locked[0] * 3, "Move beat position was ignored");
+        api->set_param(syncSlot, "state", R"({"preset":"0","motion":"1"})");
+        check(api->get_param(syncSlot, "timing", text, sizeof(text)) > 0 && std::atoi(text) == 0,
+              "Legacy Set should restore Hz");
+        api->destroy_instance(syncSlot);
         api->set_param(leftSlot, "preset", "18");
         api->set_param(rightSlot, "preset", "19");
         check(api->get_param(leftSlot, "state", text, sizeof(text)) > 0, "Save effect state");

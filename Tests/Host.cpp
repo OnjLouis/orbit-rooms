@@ -86,6 +86,51 @@ std::unique_ptr<juce::AudioPluginInstance> instanceFor(juce::VST3PluginFormat& f
     require(plugin->getVST3Client() != nullptr, "Plugin has no VST3 preset interface");
     return plugin;
 }
+void verifySync(juce::VST3PluginFormat& format, const juce::PluginDescription& desc)
+{
+    struct Transport : juce::AudioPlayHead
+    {
+        double bpm = 120, start = 0;
+        int samples = 0;
+        juce::Optional<PositionInfo> getPosition() const override
+        {
+            PositionInfo position;
+            position.setIsPlaying(true);
+            position.setBpm(bpm);
+            position.setTimeInSamples(samples);
+            position.setPpqPosition(start + samples * bpm / (60 * rate));
+            return position;
+        }
+    };
+    const auto spin = [&](double bpm, double start, int mode)
+    {
+        Transport clock;
+        clock.bpm = bpm;
+        clock.start = start;
+        auto effect = instanceFor(format, desc);
+        effect->setPlayHead(&clock);
+        for (auto* param : effect->getParameters())
+            if (param->getName(128) == "Timing")
+                param->setValueNotifyingHost(mode / 2.f);
+        juce::AudioBuffer<float> audio(2, block);
+        juce::MidiBuffer midi;
+        double pan = 0;
+        for (; clock.samples < rate / 2; clock.samples += block)
+        {
+            for (int c = 0; c < 2; ++c)
+                std::fill_n(audio.getWritePointer(c), block, .2f);
+            effect->processBlock(audio, midi);
+            for (int i = 0; i < block; ++i)
+                pan += audio.getSample(1, i) - audio.getSample(0, i);
+        }
+        effect->setPlayHead(nullptr);
+        return pan;
+    };
+    const auto original = spin(120, 0, orbit::hostMode);
+    require(original > 100 && spin(120, 2, orbit::hostMode) < -100, "VST3 song position");
+    require(std::abs(original - spin(60, 0, orbit::hostMode)) > 100, "VST3 tempo");
+    require(std::abs(original - spin(60, 2, orbit::manualMode)) < 1, "Manual BPM followed transport");
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -111,6 +156,7 @@ int main(int argc, char** argv)
         if (! capture)
             require(expected.getArray() != nullptr && (expected.size() == 18 || expected.size() == int(orbit::presets.size())),
                     "Invalid capture bank");
+        if (!legacy && capture) verifySync(format, *found[0]);
         const auto presetCount = legacy ? std::size_t{18} : capture ? orbit::presets.size() : static_cast<std::size_t>(expected.size());
         juce::Array<juce::var> rows;
         for (std::size_t i = 0; i < presetCount; ++i)

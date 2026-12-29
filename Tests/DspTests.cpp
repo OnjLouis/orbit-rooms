@@ -61,6 +61,37 @@ int main()
     try
     {
         using namespace orbit;
+        auto manual = defaults();
+        manual[timing] = manualMode;
+        manual[tempo] = 120;
+        auto free = defaults();
+        free[speed] = .5f;
+        check(difference(render(manual, 48000, 96000, false), render(free, 48000, 96000, false)) < .01,
+              "120 BPM over four beats should match 0.5 Hz");
+        auto clocked = manual;
+        clocked[timing] = hostMode;
+        check(difference(render(manual, 44100, 44100, false), render(clocked, 44100, 44100, false)) < .01,
+              "Missing clock should use manual BPM");
+        Engine sync, reference;
+        sync.prepare(48000);
+        reference.prepare(48000);
+        sync.set(clocked);
+        manual[tempo] = 90;
+        reference.set(manual);
+        for (int i = 0; i < 96000; ++i)
+        {
+            if (i % 128 == 0)
+                sync.setTransport(90, i * 1.5 / 48000);
+            const auto a = sync.process(.2f, .2f);
+            const auto b = reference.process(.2f, .2f);
+            check(std::abs(a.left - b.left) < .001f, "Beat lock drift");
+        }
+        sync.setTransport(120, -3);
+        reference.set(clocked);
+        reference.setTransport(120, 1);
+        for (int i = 0; i < 4800; ++i)
+            check(std::abs(sync.process(.2f, .2f).left - reference.process(.2f, .2f).left) < .001f,
+                  "Negative preroll or seek phase");
         Engine bypass;
         bypass.prepare(48000);
         auto patch = presets[13].values;

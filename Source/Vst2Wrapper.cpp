@@ -13,11 +13,21 @@ constexpr int transferFrames = 512;
 constexpr int maxChunk = 512 * 1024;
 constexpr int indexedProgramName = 0x1d;
 
-class Adapter
+// Layout of the host's VstTimeInfo. The compatibility headers leave opcode 7 unnamed.
+struct HostTime
+{
+    double samples, sampleRate, nanos, ppq, tempo, barStart, loopStart, loopEnd;
+    std::int32_t numerator, denominator, smpte, frameRate, nextClock, flags;
+};
+static_assert(sizeof(HostTime) == 88);
+constexpr int playing = 1 << 1, positionValid = 1 << 9, tempoValid = 1 << 10;
+
+class Adapter : private juce::AudioPlayHead
 {
 public:
-    Adapter() : processor(createPluginFilter())
+    explicit Adapter(vst_host_callback_t callback) : host(callback), processor(createPluginFilter())
     {
+        processor->setPlayHead(this);
         effect.magic_number = VST_MAGICNUMBER;
         effect.control = dispatch;
         effect.process = accumulate;
@@ -37,6 +47,23 @@ public:
     vst_effect_t effect {};
 
 private:
+    vst_host_callback_t host;
+    int frameOffset = 0;
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        const auto address = host(const_cast<vst_effect_t*>(&effect), VST_HOST_OPCODE_07, 0,
+                                  positionValid | tempoValid, nullptr, 0);
+        if (address == 0) return {};
+        const auto& time = *reinterpret_cast<const HostTime*>(address);
+        PositionInfo result;
+        result.setIsPlaying((time.flags & playing) != 0);
+        const bool validTempo = (time.flags & tempoValid) && std::isfinite(time.tempo) && time.tempo > 0;
+        if (validTempo) result.setBpm(time.tempo);
+        if ((time.flags & positionValid) && (frameOffset == 0 || validTempo))
+            result.setPpqPosition(time.ppq + (validTempo ? frameOffset * time.tempo / (60 * rate) : 0));
+        return result;
+    }
+
     juce::ScopedJuceInitialiser_GUI gui;
     std::unique_ptr<juce::AudioProcessor> processor;
     std::unique_ptr<juce::AudioProcessorEditor> editor;
@@ -102,6 +129,7 @@ private:
             if (active && ! bypassed.load(std::memory_order_relaxed))
             {
                 juce::AudioBuffer<float> audio(pointers, channels, count);
+                frameOffset = offset;
                 processor->processBlock(audio, noMidi);
             }
             for (int c = 0; c < channels; ++c)
@@ -241,7 +269,7 @@ extern "C" __declspec(dllexport) vst_effect_t* VST_FUNCTION_INTERFACE VSTPluginM
         return nullptr;
     try
     {
-        return &(new Adapter())->effect;
+        return &(new Adapter(host))->effect;
     }
     catch (...)
     {

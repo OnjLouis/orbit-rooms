@@ -10,6 +10,7 @@ enum Control : std::size_t
     motion, speed, depth, doppler, listening, width, mix, output,
     room, roomMix, roomSize, decay, early, tail, damping, distance,
     placement, azimuth, sourceDistance, elevation, extraCurve,
+    timing, cycle, tempo,
     controlCount
 };
 
@@ -18,6 +19,14 @@ inline constexpr int stillMotion = 0;
 inline constexpr int circularMotion = 1;
 inline constexpr int fixedPlacement = 1;
 inline constexpr int extraCurvePlacement = 2;
+inline constexpr int hostMode = 1;
+inline constexpr int manualMode = 2;
+inline constexpr std::array<const char*, 3> timingNames {"Hz", "Host", "Manual"};
+inline constexpr std::array<const char*, 12> cycleNames {
+    "1/4 beat", "1/3 beat", "1/2 beat", "2/3 beat", "1 beat", "1.5 beats",
+    "2 beats", "3 beats", "4 beats", "8 beats", "16 beats", "32 beats"};
+inline constexpr std::array<double, cycleNames.size()> cycleBeats {
+    .25, 1.0 / 3, .5, 2.0 / 3, 1, 1.5, 2, 3, 4, 8, 16, 32};
 struct Parameter
 {
     const char* id;
@@ -30,7 +39,7 @@ struct Parameter
 
 inline constexpr std::array<Parameter, controlCount> parameters {{
     {"motion", "Motion", 0, 5, 1, 1, "", 0, "Still stops all movement and centres the moving source. Every other choice enables movement. With Placement set to Extra curve, the Extra curve control picks the path. Fixed placement keeps its chosen position."},
-    {"speed", "Speed", 0.03f, 2.0f, 0.01f, 0.29f, "Hz", 2, "How many times per second the movement cycles. At 0.25 Hz an orbit takes four seconds. Random picks another position each cycle."},
+    {"speed", "Speed", 0.03f, 2.0f, 0.01f, 0.29f, "Hz", 2, "In Hz mode only. Change Timing on page three to sync to beats. How many times per second the movement cycles. At 0.25 Hz an orbit takes four seconds. Random picks another position each cycle."},
     {"depth", "Motion depth", 0, 100, 1, 90, "%", 0, "Controls how far the movement travels from the centre. At zero it stays in the centre."},
     {"doppler", "Doppler", 0, 100, 1, 0, "%", 0, "Adds pitch rise as the source approaches and pitch fall as it moves away. Fly-by and Zigzag vary the distance most clearly."},
     {"listening", "Listening mode", 0, 1, 1, 1, "", 0, "Speakers uses level panning. Headphones adds a short interaural delay and head shadow to suggest direction."},
@@ -50,6 +59,9 @@ inline constexpr std::array<Parameter, controlCount> parameters {{
     {"source_distance", "Source distance", 0, 100, 1, 0, "%", 0, "Fixed distance, from close at zero to far at 100 percent. Distance effect on the Room page sets how strongly this changes the direct sound."},
     {"elevation", "Elevation", -60, 60, 1, 0, "degrees", 0, "Fixed vertical angle. Positive is above and negative is below. Headphone mode adds subtle tonal cues. Stereo speakers have limited vertical localisation."},
     {"extra_curve", "Extra curve", 0, 2, 1, 0, "", 0, "With Placement set to Extra curve, choose a Figure Eight, Pendulum or Breathing Orbit."},
+    {"timing", "Timing", 0, 2, 1, 0, "", 0, "Hz uses Speed on page one. Host follows the song tempo and beat position where available. Manual uses your BPM. Choose a moving path first. Still and Fixed never move."},
+    {"cycle", "Cycle length", 0, float(cycleNames.size() - 1), 1, 8, "", 0, "Length of one spin in quarter-note beats for Host and Manual. Four beats is one bar in 4/4. Two beats spins twice as fast."},
+    {"tempo", "Manual BPM", 20, 400, .1f, 120, "BPM", 1, "Tempo in beats per minute for Manual and the fallback when Host supplies no tempo. At 120 BPM and four beats a spin takes two seconds."},
 }};
 
 inline constexpr std::array<const char*, 6> motionNames {"Still", "Circular", "Fly-by", "Zigzag", "Meander", "Random"};

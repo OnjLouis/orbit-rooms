@@ -17,8 +17,21 @@ void check(bool condition, const char* error)
     if (!condition) throw std::runtime_error(error);
 }
 
+struct Clock
+{
+    double samples, rate, nanos, ppq, bpm, bar, loopStart, loopEnd;
+    int numerator, denominator, smpte, frameRate, nextClock, flags;
+};
+Clock clockData {0, 48000, 0, 0, 120, 0, 0, 0, 4, 4, 0, 0, 0, 0x602};
+int requests = 0;
+
 intptr_t VST_FUNCTION_INTERFACE host(vst_effect_t*, int32_t op, int32_t, int64_t, const char*, float)
 {
+    if (op == VST_HOST_OPCODE_07)
+    {
+        clockData.ppq = requests++ * 128.0 / 24000;
+        return reinterpret_cast<intptr_t>(&clockData);
+    }
     return op == VST_HOST_OPCODE_VST_VERSION ? 2400 : 0;
 }
 
@@ -86,6 +99,10 @@ int wmain(int argc, wchar_t** argv)
         check(call(VST_EFFECT_OPCODE_PROGRAM_GET) == 18, "VST2 preset state recall");
         const auto again = render(*effect);
         check(again[0] > again[1] * 3, "VST2 rendered recalled state");
+        call(VST_EFFECT_OPCODE_PROGRAM_SET, 0, 0);
+        effect->set_parameter(effect, orbit::timing, .5f);
+        render(*effect);
+        check(requests == 260, "Host sync did not request VST2 timing");
         call(VST_EFFECT_OPCODE_BYPASS, 0, 1);
         const auto bypass = render(*effect);
         check(bypass[0] == bypass[1] && bypass[0] > 100, "VST2 stereo bypass");

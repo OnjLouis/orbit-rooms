@@ -121,6 +121,7 @@ public:
             line.reset();
         shadows = {};
         low = {};
+        beatRate = 0;
         phase = 0;
         leg = 0;
         updates = 0;
@@ -141,6 +142,25 @@ public:
         if (! hasTargets || previous != targets)
             configureRoom(! hasTargets);
         hasTargets = true;
+        beatRate = targets[timing] < .5f ? 0 : targets[tempo] / (60 * beatsPerCycle());
+    }
+
+    // Call once after set() at the beginning of a block. Without a play position
+    // keep the phase running, so live input also moves with transport stopped.
+    void setTransport(double bpm, double quarterNotes) noexcept
+    {
+        if (std::lround(targets[timing]) != hostMode)
+            return;
+        const double length = beatsPerCycle();
+        if (std::isfinite(bpm) && bpm > 0 && bpm <= 1000)
+            beatRate = bpm / (60 * length);
+        if (std::isfinite(quarterNotes) && std::abs(quarterNotes) < 1.0e12)
+        {
+            const auto position = quarterNotes / length;
+            const auto whole = std::floor(position);
+            phase = position - whole;
+            leg = static_cast<std::uint32_t>(static_cast<std::int64_t>(whole));
+        }
     }
 
     Stereo process(float left, float right) noexcept
@@ -151,7 +171,7 @@ public:
         if (updates == 0)
             updateMotion();
         updates = (updates + 1) % motionInterval;
-        phase += controls[speed] / rate;
+        phase += (beatRate > 0 ? beatRate : controls[speed]) / rate;
         if (phase >= 1)
         {
             phase -= 1;
@@ -396,7 +416,12 @@ private:
     Stereo shadows {};
     std::array<float, 4> low {}, lineTime {}, feedback {}, trebleFeedback {};
     std::array<float, 4> lineTarget {}, bassTarget {}, trebleTarget {};
-    double rate = 48000, phase = 0;
+    double beatsPerCycle() const noexcept
+    {
+        return cycleBeats[static_cast<std::size_t>(std::lround(targets[cycle]))];
+    }
+
+    double rate = 48000, phase = 0, beatRate = 0;
     std::uint32_t leg = 0;
     float smooth = 0, shadowStep = 0, reverbFilterStep = 0;
     float pan = 0, proximity = 0, pitchDelay = 0;
